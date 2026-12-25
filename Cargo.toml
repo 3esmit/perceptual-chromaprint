@@ -1,0 +1,11 @@
+[package]
+name = "perceptual-chromaprint"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+description = "Raw Chromaprint audio fingerprints in Rust using the Test2 preset."
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/3esmit/perceptual-chromaprint"
+
+[dependencies]
+rusty-chromaprint = "0.3"
