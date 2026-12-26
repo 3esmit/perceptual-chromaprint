@@ -1,48 +1,54 @@
-# perceptual-chromaprint
+# chromaprint
+
+Version 0.1.0
 
 Raw Chromaprint audio fingerprints in Rust using the Test2 preset.
+
+[**Benchmark results**](#performance) · **1.41× to 2.10× speedup** over the reference across 4 inputs. Rust used **29.22% to 52.28% less time** per call. All 4 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-chromaprint.git perceptual-chromaprint
+cargo add --git https://github.com/3esmit/rust-chromaprint.git --branch codex/hash-compatibility-benchmarks chromaprint
 ```
 
 ```rust
 let silence = vec![0u8; 11025 * 2 * 8];
-let signature = perceptual_chromaprint::hash(&silence).unwrap();
+let signature = chromaprint::hash(&silence).unwrap();
 ```
 
 Pass nonempty, headerless mono PCM at 11,025 Hz as signed little-endian 16-bit samples. The byte count must be even.
 
 The `Vec<u32>` contains raw fingerprint words in time order. A track too short to produce a word returns an error. Compare aligned sequences by averaging the Hamming distance between corresponding words.
 
-Resample before hashing and use the same filter settings for all tracks. Different resampling filters can change individual words. The four-second sweep in the tests produces 11 words.
+Resample before hashing and use the same filter settings for all tracks. Different resampling filters can change individual words.
 
-## Implementation notes
+## Performance
 
-The wrapper feeds the whole track to a single `rusty-chromaprint` Test2 instance at its native sample rate, bypassing internal resampling. It returns the raw words directly, avoiding fingerprint compression and text encoding. When libchromaprint returns zero words for a short track, the Rust API reports a length error.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-## Performance and resource use
+### `hash` vs. libchromaprint 1.5.1
 
-The v7 run checked all 4 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 4 s noise | **29.22% less** | 1.41× | 2,194.496 | 3,100.319 |
+| 8 s filtered noise | **52.28% less** | 2.10× | 4,362.105 | 9,141.133 |
+| 8 s gated noise | **47.94% less** | 1.92× | 4,360.919 | 8,376.805 |
+| 16 s mixed noise | **46.56% less** | 1.87× | 8,185.651 | 15,316.869 |
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. The inputs are mono PCM at 11,025 Hz in signed 16-bit samples.
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-### `hash` and libchromaprint 1.5.1
-
-All 4 outputs matched. Rust had a lower median in 4 of 4 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 s noise | 1108.2 | 2194.5 | 4109.0 | 3100.3 | 5709.4 | 1.413× | 455.7 |
-| 8 s filtered noise | 2278.6 | 4362.1 | 6346.5 | 9141.1 | 15,979 | 2.096× | 229.2 |
-| 8 s gated noise | 2166.4 | 4360.9 | 7665.4 | 8376.8 | 17,435 | 1.921× | 229.3 |
-| 16 s mixed noise | 4175.8 | 8185.7 | 11,527 | 15,317 | 27,675 | 1.871× | 122.2 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 4 s noise | 4109.0 | 5709.4 | 455.7 |
+| 8 s filtered noise | 6346.5 | 15,979 | 229.2 |
+| 8 s gated noise | 7665.4 | 17,435 | 229.3 |
+| 16 s mixed noise | 11,527 | 27,675 | 122.2 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -50,9 +56,6 @@ All 4 outputs matched. Rust had a lower median in 4 of 4 cases. Each row uses 51
 | 8 s filtered noise | 4280.3 | 9989.0 | 4.18 | 2.30 | 2.42 | 9.04 |
 | 8 s gated noise | 4509.9 | 8922.3 | 4.18 | 2.30 | 2.42 | 9.04 |
 | 16 s mixed noise | 9331.1 | 15,895 | 4.52 | 2.47 | 2.94 | 9.45 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -95,22 +98,19 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+The inputs are mono PCM at 11,025 Hz in signed 16-bit samples.
 
-</details>
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| Filtered noise (8s, 11025 Hz) | rusty-chromaprint 0.3.0 | 3695.6 | 5013.7 | no difference recorded |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+The wrapper feeds the whole track to a single `rusty-chromaprint` Test2 instance at its native sample rate, bypassing internal resampling. It returns the raw words directly, avoiding fingerprint compression and text encoding. When libchromaprint returns zero words for a short track, the Rust API reports a length error.
 
 ## Development
 
@@ -122,4 +122,4 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-chromaprint/blob/99c89f5001a1cff4418ba317b9c96bce79138dfd/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-chromaprint/blob/main/LICENSE).
