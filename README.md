@@ -4,7 +4,11 @@ Version 0.1.0
 
 Raw Chromaprint audio fingerprints in Rust using the Test2 preset.
 
-[**Benchmark results**](#performance) · **1.41× to 2.10× speedup** over the reference across 4 inputs. Rust used **29.22% to 52.28% less time** per call. All 4 outputs matched.
+| Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | ---: | ---: | ---: | ---: |
+| libchromaprint 1.5.1 | **47.25%** | 1.41×–2.10× | 4/4 | 4/4 |
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -27,7 +31,7 @@ Resample before hashing and use the same filter settings for all tracks. Differe
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 ### `hash` vs. libchromaprint 1.5.1
 
